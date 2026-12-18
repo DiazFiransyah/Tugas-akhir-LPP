@@ -1,0 +1,86 @@
+[
+  {
+    "id": "1797609694925",
+    "timestamp": "18/12/2026, 23.01.34",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609689508",
+    "timestamp": "18/12/2026, 23.01.29",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan AI dibuat (model gemini-3.5-flash-lite)"
+  },
+  {
+    "id": "1797609688255",
+    "timestamp": "18/12/2026, 23.01.28",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609629317",
+    "timestamp": "18/12/2026, 23.00.29",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609594778",
+    "timestamp": "18/12/2026, 22.59.54",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609576035",
+    "timestamp": "18/12/2026, 22.59.36",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609573620",
+    "timestamp": "18/12/2026, 22.59.33",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609562059",
+    "timestamp": "18/12/2026, 22.59.22",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609557293",
+    "timestamp": "18/12/2026, 22.59.17",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609552418",
+    "timestamp": "18/12/2026, 22.59.12",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609545244",
+    "timestamp": "18/12/2026, 22.59.05",
+    "action": "AI",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Penjelasan otomatis (fallback, tanpa AI)"
+  },
+  {
+    "id": "1797609189605",
+    "timestamp": "18/12/2026, 22.53.09",
+    "action": "CREATE",
+    "scenarioTitle": "Produksi Kue",
+    "detail": "Status: Optimal | Kue tart (X₁)=9 unit, Brownies (X₂)=15 unit, Z=Rp 150.000"
+  }
+]

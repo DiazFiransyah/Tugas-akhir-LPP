@@ -1,0 +1,39 @@
+<div class="mb-4">
+  <h1 class="h3 fw-bold mb-1">Tentang Tim Pengembang</h1>
+  <p class="text-muted mb-0">Proyek Besar mata kuliah <%= team.course %>, <%= team.program %>, <%= team.university %>.</p>
+</div>
+
+<div class="row g-4 mb-4">
+  <% team.members.forEach((m, idx) => { %>
+    <div class="col-md-4">
+      <div class="card border-0 shadow-sm h-100 text-center">
+        <div class="card-body py-4">
+          <div class="display-5 text-primary mb-2"><i class="bi bi-person-circle"></i></div>
+          <h2 class="h6 fw-bold mb-1"><%= m.name %></h2>
+          <div class="text-muted small mb-2">NIM <%= m.nim %></div>
+          <span class="badge bg-light text-dark border"><%= m.role %></span>
+        </div>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white fw-bold">
+    <i class="bi bi-info-circle me-2 text-primary"></i>Informasi Proyek
+  </div>
+  <div class="card-body">
+    <dl class="row mb-0">
+      <dt class="col-sm-3">Nama Aplikasi</dt>
+      <dd class="col-sm-9">OptiProd LP, Sistem Perencanaan Produksi dengan Linear Programming</dd>
+      <dt class="col-sm-3">Mata Kuliah</dt>
+      <dd class="col-sm-9"><%= team.course %></dd>
+      <dt class="col-sm-3">Dosen Pengampu</dt>
+      <dd class="col-sm-9"><%= team.lecturer %></dd>
+      <dt class="col-sm-3">Teknologi</dt>
+      <dd class="col-sm-9">Node.js, Express, EJS, Sequelize ORM (SQLite), dan Gemini API</dd>
+      <dt class="col-sm-3">Tahun</dt>
+      <dd class="col-sm-9 mb-0"><%= team.year %></dd>
+    </dl>
+  </div>
+</div>

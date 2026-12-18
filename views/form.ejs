@@ -1,0 +1,325 @@
+<div class="row justify-content-center">
+  <div class="col-lg-11">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-white py-3">
+        <h1 class="h4 fw-bold mb-0">
+          <i class="bi bi-sliders me-2 text-primary"></i>
+          <%= isEdit ? 'Edit Skenario Perencanaan Produksi' : 'Input Parameter Perencanaan Produksi' %>
+        </h1>
+      </div>
+      <div class="card-body p-4">
+        <form
+          id="lpForm"
+          action="<%= isEdit ? `/scenarios/${scenario.id}/update` : '/scenarios' %>"
+          method="POST"
+          data-products="<%= JSON.stringify(scenario.products || []) %>"
+          data-constraints="<%= JSON.stringify((scenario.constraints || []).map(c => ({ resourceName: c.resourceName, coefficients: c.coefficients || [], rhsLimit: c.rhsLimit, unit: c.unit }))) %>"
+        >
+          <input type="hidden" name="productsJson" id="productsJson" />
+          <input type="hidden" name="constraintsJson" id="constraintsJson" />
+
+          <!-- Informasi Umum Skenario -->
+          <div class="row g-3 mb-3">
+            <div class="col-md-8">
+              <label class="form-label fw-semibold">Judul Skenario Produksi</label>
+              <input type="text" name="title" class="form-control" required
+                     placeholder="Contoh: Optimasi Produksi Furniture Minggu ke-1"
+                     value="<%= scenario.title %>" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Metode Optimasi</label>
+              <select name="solverType" class="form-select">
+                <option value="LP" <%= scenario.solverType !== 'INTEGER' ? 'selected' : '' %>>
+                  Linear Programming (Kontinu)
+                </option>
+                <option value="INTEGER" <%= scenario.solverType === 'INTEGER' ? 'selected' : '' %>>
+                  Integer Programming (Bilangan Bulat)
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label fw-semibold">Deskripsi Singkat (Opsional)</label>
+            <textarea name="description" class="form-control" rows="2"
+                      placeholder="Catatan asumsi kapasitas mesin atau target pasar..."><%= scenario.description || '' %></textarea>
+          </div>
+
+          <!-- 1. Fungsi Tujuan (Variabel Fleksibel) -->
+          <div class="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-2 mb-3 gap-2">
+            <div>
+              <h5 class="fw-bold text-primary mb-0">
+                1. Fungsi Tujuan: Maksimasi Keuntungan (<span id="formulaTitle">Z = ...</span>)
+              </h5>
+              <small class="text-muted" id="solverHint"></small>
+            </div>
+            <button type="button" id="addVariableBtn" class="btn btn-sm btn-outline-primary">
+              <i class="bi bi-plus-lg"></i> Tambah Variabel
+            </button>
+          </div>
+
+          <div class="row g-3 mb-4" id="variablesContainer"></div>
+
+          <!-- 2. Kendala Sumber Daya (Kolom otomatis sinkron dengan variabel) -->
+          <div class="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-2 mb-3 gap-2">
+            <h5 class="fw-bold text-primary mb-0">2. Kendala Sumber Daya (&Sigma; a<sub>i</sub>X<sub>i</sub> &le; b)</h5>
+            <button type="button" id="addConstraintBtn" class="btn btn-sm btn-outline-primary">
+              <i class="bi bi-plus-lg"></i> Tambah Kendala
+            </button>
+          </div>
+
+          <div class="table-responsive mb-4">
+            <table class="table table-bordered align-middle" id="constraintsTable">
+              <thead class="table-light" id="constraintsHead"></thead>
+              <tbody id="constraintRows"></tbody>
+            </table>
+          </div>
+
+          <div class="d-flex justify-content-between">
+            <a href="/" class="btn btn-secondary">Batal</a>
+            <button type="submit" class="btn btn-primary px-4 fw-semibold">
+              <i class="bi bi-cpu me-1"></i> Hitung &amp; Simpan Solusi Optimal
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const formEl = document.getElementById('lpForm');
+  const variablesContainer = document.getElementById('variablesContainer');
+  const constraintsHead = document.getElementById('constraintsHead');
+  const constraintRows = document.getElementById('constraintRows');
+  const formulaTitle = document.getElementById('formulaTitle');
+  const solverHint = document.getElementById('solverHint');
+
+  const badgeColors = [
+    'bg-primary text-white',
+    'bg-info text-dark',
+    'bg-success text-white',
+    'bg-warning text-dark',
+    'bg-danger text-white',
+    'bg-secondary text-white'
+  ];
+
+  let products = JSON.parse(formEl.dataset.products || '[]');
+  let constraints = JSON.parse(formEl.dataset.constraints || '[]');
+
+  if (products.length === 0) {
+    products = [
+      { name: 'Produk A', profit: 50000 },
+      { name: 'Produk B', profit: 40000 }
+    ];
+  }
+  if (constraints.length === 0) {
+    constraints = [
+      { resourceName: 'Jam Mesin', coefficients: products.map(() => 1), rhsLimit: 100, unit: 'jam' }
+    ];
+  }
+
+  function toSubscript(num) {
+    const subs = '₀₁₂₃₄₅₆₇₈₉';
+    return String(num).split('').map((d) => subs[Number(d)] || d).join('');
+  }
+
+  function escapeHtml(text) {
+    return String(text ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function normalizeConstraintLengths() {
+    constraints = constraints.map((c) => {
+      const coeffs = Array.isArray(c.coefficients) ? c.coefficients.slice(0, products.length) : [];
+      while (coeffs.length < products.length) coeffs.push(0);
+      return {
+        resourceName: c.resourceName ?? '',
+        coefficients: coeffs,
+        rhsLimit: c.rhsLimit ?? 0,
+        unit: c.unit ?? 'unit'
+      };
+    });
+  }
+
+  // Simpan input yang sedang diketik ke state sebelum render ulang
+  function syncStateFromDom() {
+    const cards = variablesContainer.querySelectorAll('.variable-card');
+    if (cards.length > 0) {
+      products = Array.from(cards).map((card) => ({
+        name: card.querySelector('.var-name').value,
+        profit: parseFloat(card.querySelector('.var-profit').value) || 0
+      }));
+    }
+
+    const rows = constraintRows.querySelectorAll('tr');
+    if (rows.length > 0) {
+      constraints = Array.from(rows).map((row) => ({
+        resourceName: row.querySelector('.res-name').value,
+        coefficients: Array.from(row.querySelectorAll('.res-coeff')).map((inp) => parseFloat(inp.value) || 0),
+        rhsLimit: parseFloat(row.querySelector('.res-rhs').value) || 0,
+        unit: row.querySelector('.res-unit').value
+      }));
+    }
+  }
+
+  function updateFormulaPreview() {
+    const expr = products
+      .map((_, i) => `c${toSubscript(i + 1)}X${toSubscript(i + 1)}`)
+      .join(' + ');
+    formulaTitle.textContent = `Z = ${expr}`;
+
+    if (products.length === 2) {
+      solverHint.textContent = '2 variabel: menampilkan grafik garis daerah layak 2D & tabel Corner Point Enumeration.';
+    } else {
+      solverHint.textContent = `${products.length} variabel: diselesaikan otomatis menggunakan Two-Phase Simplex & grafik batang.`;
+    }
+  }
+
+  function renderVariables() {
+    const colClass = products.length === 1 ? 'col-md-12' : (products.length === 2 ? 'col-md-6' : 'col-md-4');
+    variablesContainer.innerHTML = products.map((p, idx) => `
+      <div class="${colClass} variable-card" data-index="${idx}">
+        <div class="p-3 bg-light rounded border h-100">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge ${badgeColors[idx % badgeColors.length]}">
+              Variabel Keputusan X${toSubscript(idx + 1)}
+            </span>
+            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 remove-var-btn"
+                    data-index="${idx}" title="Hapus Variabel">
+              <i class="bi bi-trash"></i>
+            </button>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Nama Produk ${idx + 1}</label>
+            <input type="text" class="form-control var-name" required value="${escapeHtml(p.name)}" />
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">Keuntungan per Unit (c${toSubscript(idx + 1)}) [Rp]</label>
+            <input type="number" step="any" class="form-control var-profit" required value="${p.profit ?? 0}" />
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderConstraintsTable() {
+    normalizeConstraintLengths();
+
+    const varHeaders = products.map((p, idx) => `
+      <th class="text-center" style="min-width: 95px;">
+        <div>X${toSubscript(idx + 1)}</div>
+        <small class="fw-normal text-muted var-header-label-${idx}">${escapeHtml(p.name || `Produk ${idx + 1}`)}</small>
+      </th>
+    `).join('');
+
+    constraintsHead.innerHTML = `
+      <tr>
+        <th style="min-width: 180px;">Nama Sumber Daya / Mesin</th>
+        ${varHeaders}
+        <th style="min-width: 115px;">Kapasitas Maks (b)</th>
+        <th style="min-width: 90px;">Satuan</th>
+        <th style="width: 48px;"></th>
+      </tr>
+    `;
+
+    constraintRows.innerHTML = constraints.map((c, rIdx) => {
+      const coeffCells = c.coefficients.map((val) => `
+        <td>
+          <input type="number" step="any" class="form-control form-control-sm res-coeff" required value="${val ?? 0}" />
+        </td>
+      `).join('');
+
+      return `
+        <tr>
+          <td><input type="text" class="form-control form-control-sm res-name" placeholder="Nama Kendala" required value="${escapeHtml(c.resourceName)}" /></td>
+          ${coeffCells}
+          <td><input type="number" step="any" class="form-control form-control-sm res-rhs" required value="${c.rhsLimit ?? 0}" /></td>
+          <td><input type="text" class="form-control form-control-sm res-unit" required value="${escapeHtml(c.unit)}" /></td>
+          <td class="text-center">
+            <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" data-index="${rIdx}">
+              <i class="bi bi-trash"></i>
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderAll() {
+    renderVariables();
+    renderConstraintsTable();
+    updateFormulaPreview();
+  }
+
+  // Tambah variabel baru + kolom koefisien baru di semua kendala
+  document.getElementById('addVariableBtn').addEventListener('click', () => {
+    syncStateFromDom();
+    products.push({ name: `Produk ${products.length + 1}`, profit: 0 });
+    constraints.forEach((c) => c.coefficients.push(1));
+    renderAll();
+  });
+
+  // Hapus variabel tertentu + kolom koefisiennya di semua kendala
+  variablesContainer.addEventListener('click', (e) => {
+    const btn = e.target.closest('.remove-var-btn');
+    if (!btn) return;
+    syncStateFromDom();
+    if (products.length <= 1) {
+      alert('Minimal harus terdapat 1 variabel keputusan.');
+      return;
+    }
+    const idx = Number(btn.dataset.index);
+    products.splice(idx, 1);
+    constraints.forEach((c) => c.coefficients.splice(idx, 1));
+    renderAll();
+  });
+
+  // Sinkronkan label nama produk di header tabel kendala saat pengguna mengetik
+  variablesContainer.addEventListener('input', (e) => {
+    if (e.target.classList.contains('var-name')) {
+      const card = e.target.closest('.variable-card');
+      const idx = card.dataset.index;
+      const lbl = document.querySelector(`.var-header-label-${idx}`);
+      if (lbl) lbl.textContent = e.target.value || `Produk ${Number(idx) + 1}`;
+    }
+  });
+
+  // Tambah baris kendala baru
+  document.getElementById('addConstraintBtn').addEventListener('click', () => {
+    syncStateFromDom();
+    constraints.push({
+      resourceName: '',
+      coefficients: products.map(() => 1),
+      rhsLimit: 50,
+      unit: 'unit'
+    });
+    renderConstraintsTable();
+  });
+
+  // Hapus baris kendala
+  constraintRows.addEventListener('click', (e) => {
+    const btn = e.target.closest('.remove-row-btn');
+    if (!btn) return;
+    syncStateFromDom();
+    if (constraints.length <= 1) {
+      alert('Minimal harus terdapat 1 kendala sumber daya.');
+      return;
+    }
+    constraints.splice(Number(btn.dataset.index), 1);
+    renderConstraintsTable();
+  });
+
+  // Serialize data ke hidden input sebelum form dikirim
+  formEl.addEventListener('submit', () => {
+    syncStateFromDom();
+    document.getElementById('productsJson').value = JSON.stringify(products);
+    document.getElementById('constraintsJson').value = JSON.stringify(constraints);
+  });
+
+  renderAll();
+</script>

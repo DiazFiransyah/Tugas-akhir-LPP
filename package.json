@@ -1,0 +1,20 @@
+{
+  "name": "sistem-perencanaan-produksi-lp",
+  "version": "1.0.0",
+  "description": "Aplikasi Perencanaan Produksi dengan Linear Programming Sederhana menggunakan Node.js, EJS, Sequelize, dan OOP",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "ejs": "^3.1.10",
+    "express": "^4.21.0",
+    "express-ejs-layouts": "^2.5.1",
+    "sequelize": "^6.37.3",
+    "sqlite3": "^5.1.7"
+  },
+  "allowScripts": {
+    "sqlite3@5.1.7": true
+  }
+}

@@ -1,0 +1,1026 @@
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+  <div>
+    <h1 class="h3 fw-bold mb-1"><%= scenario.title %></h1>
+    <p class="text-muted mb-0">
+      <%= scenario.description || 'Hasil perhitungan optimasi produksi.' %>
+      <span class="badge bg-light text-dark border ms-1"><%= solution.method %></span>
+    </p>
+  </div>
+  <div class="mt-2 mt-md-0">
+    <a href="/scenarios/<%= scenario.id %>/edit" class="btn btn-warning me-2">
+      <i class="bi bi-pencil-square me-1"></i> Edit Parameter
+    </a>
+    <a href="/" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i> Kembali
+    </a>
+  </div>
+</div>
+
+<!-- Ringkasan Solusi Optimal -->
+<div class="row g-3 mb-4">
+  <% (scenario.products || []).forEach((p, idx) => { %>
+    <div class="col-sm-6 col-lg-3">
+      <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+        <div class="card-body">
+          <div class="text-muted small">
+            Produksi Optimal <%= p.name %> (X<%= toSubscript(idx + 1) %>*)
+          </div>
+          <div class="h3 fw-bold text-primary mb-0">
+            <%= solution.optimalValues[idx] ?? 0 %> <small class="fs-6 text-muted">unit</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  <% }) %>
+
+  <div class="col-sm-6 col-lg-4">
+    <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+      <div class="card-body">
+        <div class="text-muted small">Total Keuntungan Maksimum (Z*)</div>
+        <div class="h3 fw-bold text-success mb-0">Rp <%= solution.maxProfit.toLocaleString('id-ID') %></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-lg-2">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small">Status Solusi</div>
+        <span class="badge <%= solution.status === 'Optimal' ? 'bg-success' : 'bg-danger' %> fs-6 mt-1">
+          <%= solution.status %>
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <!-- Formulasi Model & Analisis Slack -->
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-bold">
+        <i class="bi bi-function me-2 text-primary"></i>Formulasi Model Matematis
+      </div>
+      <div class="card-body">
+        <p class="mb-2"><strong>Fungsi Tujuan (Maksimasi):</strong></p>
+        <div class="p-2 bg-light rounded font-monospace mb-3">
+          Z = <%= (scenario.products || []).map((p, i) => `${Number(p.profit).toLocaleString('id-ID')} X${toSubscript(i + 1)}`).join(' + ') %>
+        </div>
+        <p class="mb-2"><strong>Fungsi Kendala (Subject to):</strong></p>
+        <ul class="list-group list-group-flush font-monospace small">
+          <% (scenario.constraints || []).forEach((c, idx) => { %>
+            <li class="list-group-item px-0">
+              <%= idx + 1 %>.
+              <%= (c.coefficients || []).map((coef, i) => `${coef} X${toSubscript(i + 1)}`).join(' + ') %>
+              &le; <%= c.rhsLimit %> <%= c.unit %> (<%= c.resourceName %>)
+            </li>
+          <% }) %>
+          <li class="list-group-item px-0 text-muted">
+            <%= (scenario.products || []).map((_, i) => `X${toSubscript(i + 1)} ≥ 0`).join(', ') %> (Non-Negativitas<%= scenario.solverType === 'INTEGER' ? ' & Bulat' : '' %>)
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-bold">
+        <i class="bi bi-speedometer2 me-2 text-primary"></i>Analisis Penggunaan Sumber Daya &amp; Slack
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered mb-0 align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>Sumber Daya</th>
+                <th>Terpakai / Kapasitas</th>
+                <th>Slack (Sisa)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% (solution.resourceAnalysis || []).forEach(r => { %>
+                <tr>
+                  <td class="fw-semibold"><%= r.resourceName %></td>
+                  <td><%= r.used %> / <%= r.rhsLimit %> <%= r.unit %> (<%= r.utilizationPct %>%)</td>
+                  <td><%= r.slack %> <%= r.unit %></td>
+                  <td>
+                    <% if (r.isBinding) { %>
+                      <span class="badge bg-danger-subtle text-danger">Binding (Habis)</span>
+                    <% } else { %>
+                      <span class="badge bg-secondary-subtle text-secondary">Non-Binding</span>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Visualisasi Garis Kendala & Titik Optimal -->
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>
+          <i class="bi bi-graph-up me-2 text-primary"></i>Visualisasi Garis Kendala &amp; Titik Optimal
+        </span>
+        <% if ((scenario.products || []).length > 2) { %>
+          <div class="d-flex align-items-center gap-2 small fw-normal">
+            <label for="axisXSelect" class="text-muted mb-0">X:</label>
+            <select id="axisXSelect" class="form-select form-select-sm" style="width: auto;">
+              <% (scenario.products || []).forEach((p, idx) => { %>
+                <option value="<%= idx %>">X<%= toSubscript(idx + 1) %>: <%= p.name %></option>
+              <% }) %>
+            </select>
+            <label for="axisYSelect" class="text-muted mb-0">Y:</label>
+            <select id="axisYSelect" class="form-select form-select-sm" style="width: auto;">
+              <% (scenario.products || []).forEach((p, idx) => { %>
+                <option value="<%= idx %>">X<%= toSubscript(idx + 1) %>: <%= p.name %></option>
+              <% }) %>
+            </select>
+          </div>
+        <% } %>
+      </div>
+      <div class="card-body d-flex flex-column justify-content-center">
+        <% if ((scenario.products || []).length > 2) { %>
+          <div id="sliceNote" class="small text-muted mb-2 text-center"></div>
+        <% } %>
+        <div class="w-100 d-flex align-items-center justify-content-center">
+          <canvas
+            id="lpChart"
+            data-chart="<%= JSON.stringify(solution.chartData) %>"
+            data-lp="<%= JSON.stringify({
+              products: scenario.products || [],
+              constraints: (scenario.constraints || []).map(c => ({
+                resourceName: c.resourceName,
+                coefficients: c.coefficients || [],
+                rhsLimit: c.rhsLimit,
+                unit: c.unit
+              })),
+              optimalValues: solution.optimalValues || [],
+              maxProfit: solution.maxProfit || 0,
+              status: solution.status,
+              solverType: scenario.solverType || 'LP'
+            }) %>"
+            style="max-height: 360px;"
+          ></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Penjelasan Hasil dengan AI (Gemini) -->
+<div class="card border-0 shadow-sm mb-4" id="ai">
+  <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+    <span class="fw-bold"><i class="bi bi-stars me-2 text-primary"></i>Penjelasan Hasil dengan AI</span>
+    <form action="/scenarios/<%= scenario.id %>/explain" method="POST" class="m-0">
+      <button type="submit" class="btn btn-sm btn-primary">
+        <%= scenario.aiExplanation ? 'Buat Ulang Penjelasan' : 'Jelaskan dengan AI' %>
+      </button>
+    </form>
+  </div>
+  <div class="card-body">
+    <% if (scenario.aiExplanation) { %>
+      <div class="mb-2">
+        <% if (scenario.aiSource === 'AI') { %>
+          <span class="badge bg-success">Dibuat oleh AI (Gemini)</span>
+        <% } else { %>
+          <span class="badge bg-secondary">Penjelasan otomatis (tanpa AI)</span>
+        <% } %>
+      </div>
+      <div style="white-space: pre-line;"><%= scenario.aiExplanation %></div>
+    <% } else { %>
+      <p class="text-muted mb-0">
+        Klik tombol <strong>Jelaskan dengan AI</strong> untuk mendapatkan ringkasan rekomendasi produksi dan bottleneck menggunakan Gemini.
+      </p>
+    <% } %>
+  </div>
+</div>
+
+<!-- Tabel Evaluasi Kandidat Titik Pojok (Hanya Opsi Layak) -->
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span><i class="bi bi-table me-2 text-primary"></i>Evaluasi Kandidat Titik Pojok (Corner Point Enumeration)</span>
+    <small class="text-muted fw-normal" id="cornerSliceNote"></small>
+  </div>
+  <div class="card-body pb-2 pt-3" id="productionSummaryBox"></div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th style="min-width: 220px;">Rencana Produksi (Output)</th>
+            <th id="cornerCoordHeader">Koordinat (X₁, X₂)</th>
+            <th>Asal Garis Kendala</th>
+            <th>Status Kelayakan</th>
+            <th>Nilai Fungsi Tujuan (Z)</th>
+            <th>Keterangan</th>
+          </tr>
+        </thead>
+        <tbody id="cornerPointsBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+  const chartEl = document.getElementById('lpChart');
+  const chartPayload = JSON.parse(chartEl.dataset.chart || '{}');
+  const lpData = JSON.parse(chartEl.dataset.lp || '{}');
+  const isIntegerMode = lpData.solverType === 'INTEGER';
+  const palette = ['#0d6efd', '#6f42c1', '#fd7e14', '#20c997', '#dc3545', '#0dcaf0'];
+  const ctx = chartEl.getContext('2d');
+  let activeChart = null;
+
+  function toSub(num) {
+    const subs = '₀₁₂₃₄₅₆₇₈₉';
+    return String(num).split('').map((d) => subs[Number(d)] || d).join('');
+  }
+
+  function roundNum(val, digits = 2) {
+    const n = Number(Number(val).toFixed(digits));
+    return Object.is(n, -0) ? 0 : n;
+  }
+
+  function escapeHtml(text) {
+    return String(text ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatRupiah(val) {
+    return `Rp ${Number(val || 0).toLocaleString('id-ID')}`;
+  }
+
+  function isFeasible2D(x, y, reduced) {
+    return x >= -1e-6 && y >= -1e-6 &&
+      reduced.every((c) => c.aX * x + c.aY * y <= c.rhs + 1e-5);
+  }
+
+  // Membulatkan titik layak kontinu ke tetangga bilangan bulat layak dengan Z tertinggi
+  function snapToFeasibleInteger2D(ptX, ptY, reduced, profitX, profitY, fixedZ) {
+    const rx = Math.round(ptX);
+    const ry = Math.round(ptY);
+    if (Math.abs(ptX - rx) < 1e-6 && Math.abs(ptY - ry) < 1e-6) {
+      return isFeasible2D(rx, ry, reduced) ? { x: rx, y: ry, rounded: false } : null;
+    }
+
+    const candidates = [];
+    const seen = new Set();
+    const xs = [Math.floor(ptX), Math.ceil(ptX)];
+    const ys = [Math.floor(ptY), Math.ceil(ptY)];
+
+    xs.forEach((ix) => {
+      ys.forEach((iy) => {
+        const key = `${ix},${iy}`;
+        if (ix < 0 || iy < 0 || seen.has(key)) return;
+        seen.add(key);
+        if (isFeasible2D(ix, iy, reduced)) {
+          candidates.push({
+            x: ix,
+            y: iy,
+            z: profitX * ix + profitY * iy + fixedZ,
+            dist: Math.hypot(ix - ptX, iy - ptY)
+          });
+        }
+      });
+    });
+
+    const fx = Math.max(0, Math.floor(ptX));
+    const fy = Math.max(0, Math.floor(ptY));
+    const floorKey = `${fx},${fy}`;
+    if (!seen.has(floorKey) && isFeasible2D(fx, fy, reduced)) {
+      candidates.push({
+        x: fx,
+        y: fy,
+        z: profitX * fx + profitY * fy + fixedZ,
+        dist: Math.hypot(fx - ptX, fy - ptY)
+      });
+    }
+
+    if (candidates.length === 0) return null;
+
+    candidates.sort((a, b) => (b.z - a.z) || (a.dist - b.dist));
+    const best = candidates[0];
+    return {
+      x: best.x,
+      y: best.y,
+      rounded: true,
+      origX: roundNum(ptX, 2),
+      origY: roundNum(ptY, 2)
+    };
+  }
+
+  function isFeasible1D(x, constraints) {
+    return x >= -1e-6 && constraints.every((c) => {
+      const a0 = Number((c.coefficients || [])[0]) || 0;
+      return a0 * x <= (Number(c.rhsLimit) || 0) + 1e-5;
+    });
+  }
+
+  function snapToFeasibleInteger1D(ptX, constraints, profit0) {
+    const rx = Math.round(ptX);
+    if (Math.abs(ptX - rx) < 1e-6) {
+      return isFeasible1D(rx, constraints) ? { x: rx, rounded: false } : null;
+    }
+
+    const candidates = [];
+    const seen = new Set();
+    [Math.floor(ptX), Math.ceil(ptX), Math.max(0, Math.floor(ptX))].forEach((ix) => {
+      if (ix < 0 || seen.has(ix)) return;
+      seen.add(ix);
+      if (isFeasible1D(ix, constraints)) {
+        candidates.push({ x: ix, z: profit0 * ix, dist: Math.abs(ix - ptX) });
+      }
+    });
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => (b.z - a.z) || (a.dist - b.dist));
+    return { x: candidates[0].x, rounded: true, origX: roundNum(ptX, 2) };
+  }
+
+  // Ringkasan rekomendasi output produksi (khusus opsi Paling Optimal, bukan Paling Untung)
+  function renderProductionSummary(rows = []) {
+    const box = document.getElementById('productionSummaryBox');
+    if (!box) return;
+
+    const products = lpData.products || [];
+
+    if (lpData.status !== 'Optimal') {
+      box.innerHTML = `
+        <div class="alert alert-warning mb-0 py-2 px-3 small">
+          <strong>Status Solusi: ${escapeHtml(lpData.status)}.</strong> Tidak ditemukan rencana produksi yang layak.
+        </div>
+      `;
+      return;
+    }
+
+    const allIntersections = rows.filter((pt) => pt.isIntersection);
+    const optimalOnly = allIntersections.filter((pt) => !pt.isMaxProfit);
+    const hasCoincide = optimalOnly.length === 0 && allIntersections.length > 0;
+    const candidates = optimalOnly.length > 0 ? optimalOnly : allIntersections;
+
+    if (candidates.length === 0) {
+      const reason = products.length < 2
+        ? 'Skenario hanya memiliki 1 produk sehingga tidak terdapat titik potong antar dua garis kendala.'
+        : 'Tidak ditemukan titik potong layak antar dua garis kendala pada irisan ini.';
+      box.innerHTML = `
+        <div class="alert alert-secondary mb-0 py-2 px-3 small">
+          <i class="bi bi-info-circle-fill me-1"></i>
+          <strong>Rekomendasi Output Produksi (Paling Optimal):</strong> ${reason}
+        </div>
+      `;
+      return;
+    }
+
+    const target = candidates[0];
+    const produced = (target.items || []).filter((item) => item.qty > 0);
+    const producedText = produced.length > 0
+      ? produced
+          .map((item) => `<strong>${item.qty} unit ${escapeHtml(item.name)}</strong> (${item.sym})`)
+          .join(', ')
+      : 'tidak ada produk (semua 0 unit)';
+    const othersNote = produced.length > 0 && produced.length < products.length
+      ? ' (produk lain: 0 unit)'
+      : '';
+    const coincideNote = hasCoincide
+      ? ' <span class="text-muted">(pada skenario ini titik potong berimpit dengan keuntungan tertinggi)</span>'
+      : '';
+    const extraOptimalNote = candidates.length > 1
+      ? ` <span class="text-muted">(menampilkan nilai Z tertinggi dari ${candidates.length} titik Paling Optimal)</span>`
+      : '';
+
+    box.innerHTML = `
+      <div class="alert alert-primary mb-0 py-2 px-3 small">
+        <i class="bi bi-check-circle-fill me-1"></i>
+        <strong>Rekomendasi Output Produksi (Paling Optimal):</strong> Produksi ${producedText}${othersNote} dengan keuntungan <strong>${formatRupiah(target.zValue)}</strong> <span class="text-muted">(${escapeHtml(target.source)})</span>.${coincideNote}${extraOptimalNote}
+      </div>
+    `;
+  }
+
+  // Format daftar produk & jumlah unit per baris
+  function formatProductionHtml(items, isMaxProfit, isIntersection) {
+    return items.map((item) => {
+      let textClass = 'text-muted';
+      if (item.qty > 0) {
+        if (isMaxProfit) textClass = 'fw-bold text-success';
+        else if (isIntersection) textClass = 'fw-semibold text-primary';
+        else textClass = 'fw-semibold text-dark';
+      }
+      const fixedBadge = item.isFixed
+        ? ' <span class="badge bg-light text-muted border fw-normal">terkunci</span>'
+        : '';
+
+      return `
+        <div class="small ${textClass}">
+          ${escapeHtml(item.name)} <span class="text-muted fw-normal">(${item.sym})</span>: ${item.qty} unit${fixedBadge}
+        </div>
+      `;
+    }).join('');
+  }
+
+  // Badge pada kolom Status Kelayakan sesuai aturan label
+  function buildStatusBadgeHtml(pt) {
+    if (pt.isMaxProfit && pt.isIntersection) {
+      return `
+        <div class="d-flex flex-wrap gap-1">
+          <span class="badge bg-success">Paling Untung</span>
+          <span class="badge bg-primary">Paling Optimal</span>
+        </div>
+      `;
+    }
+    if (pt.isMaxProfit) {
+      return '<span class="badge bg-success">Paling Untung</span>';
+    }
+    if (pt.isIntersection) {
+      return '<span class="badge bg-primary">Paling Optimal</span>';
+    }
+    if (pt.isAllZero) {
+      return '<span class="badge bg-secondary-subtle text-secondary">Tanpa Produksi</span>';
+    }
+    if (pt.zValue <= 0) {
+      return '<span class="badge bg-warning-subtle text-warning-emphasis">Tidak Untung</span>';
+    }
+    return '<span class="badge bg-info-subtle text-info-emphasis">Alternatif Layak</span>';
+  }
+
+  // Teks pendukung pada kolom Keterangan
+  function buildNoteHtml(pt) {
+    if (pt.isMaxProfit && pt.isIntersection) {
+      return '<span class="badge bg-success"><i class="bi bi-star-fill me-1"></i>Keuntungan Tertinggi &amp; Hasil Paling Optimal</span>';
+    }
+    if (pt.isMaxProfit) {
+      return '<span class="badge bg-success"><i class="bi bi-star-fill me-1"></i>Keuntungan Tertinggi</span>';
+    }
+    if (pt.isIntersection) {
+      return '<span class="small text-primary fw-semibold">Hasil paling optimal</span>';
+    }
+    if (pt.isAllZero) {
+      return '<span class="text-muted small">-</span>';
+    }
+    return '<span class="text-muted small">Opsi cadangan</span>';
+  }
+
+  // Saring hanya titik layak, beri status, lalu urutkan dari keuntungan terbesar
+  function finalizeFeasibleRows(rawRows) {
+    const feasibleRows = rawRows.filter((p) => p.feasible);
+    const maxFeasibleZ = feasibleRows.length > 0
+      ? Math.max(...feasibleRows.map((p) => p.zValue))
+      : 0;
+
+    return feasibleRows
+      .map((pt) => {
+        const isMaxProfit = lpData.status === 'Optimal' &&
+          maxFeasibleZ > 1e-6 &&
+          Math.abs(pt.zValue - maxFeasibleZ) < 1e-4;
+        const rowClass = isMaxProfit
+          ? 'table-success fw-bold'
+          : (pt.isIntersection ? 'table-primary' : '');
+        const enriched = { ...pt, isMaxProfit, rowClass };
+        enriched.productionHtml = formatProductionHtml(pt.items, isMaxProfit, pt.isIntersection);
+        enriched.statusBadgeHtml = buildStatusBadgeHtml(enriched);
+        enriched.noteHtml = buildNoteHtml(enriched);
+        return enriched;
+      })
+      .sort((a, b) => b.zValue - a.zValue);
+  }
+
+  // Render isi tabel Evaluasi Kandidat Titik Pojok (hanya yang layak) + kotak rekomendasi
+  function renderCornerPointsTable(coordHeaderText, sliceNoteText, rows) {
+    renderProductionSummary(rows);
+
+    const headerEl = document.getElementById('cornerCoordHeader');
+    const noteEl = document.getElementById('cornerSliceNote');
+    const tbody = document.getElementById('cornerPointsBody');
+
+    if (headerEl) headerEl.textContent = coordHeaderText;
+    if (noteEl) noteEl.textContent = sliceNoteText || '';
+    if (!tbody) return;
+
+    if (!rows || rows.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" class="text-center text-muted py-3">
+            Tidak ada rencana produksi yang layak untuk dievaluasi.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = rows.map((pt) => `
+      <tr class="${pt.rowClass}">
+        <td>${pt.productionHtml}</td>
+        <td>${escapeHtml(pt.coordText)}</td>
+        <td><small class="text-muted fw-normal">${escapeHtml(pt.source)}</small></td>
+        <td>${pt.statusBadgeHtml}</td>
+        <td>${formatRupiah(pt.zValue)}</td>
+        <td>${pt.noteHtml}</td>
+      </tr>
+    `).join('');
+  }
+
+  // Menghitung segmen garis aX*x + aY*y = rhs di kuadran pertama [0, boundX] x [0, boundY]
+  function computeLineSegment(aX, aY, rhs, boundX, boundY) {
+    if (aX > 1e-9 && aY > 1e-9 && rhs >= 0) {
+      return [
+        { x: 0, y: roundNum(rhs / aY) },
+        { x: roundNum(rhs / aX), y: 0 }
+      ];
+    }
+
+    const pts = [];
+    const addIfValid = (x, y) => {
+      if (x >= -1e-6 && x <= boundX + 1e-6 && y >= -1e-6 && y <= boundY + 1e-6) {
+        const cx = roundNum(Math.max(0, x));
+        const cy = roundNum(Math.max(0, y));
+        if (!pts.some((p) => Math.abs(p.x - cx) < 1e-4 && Math.abs(p.y - cy) < 1e-4)) {
+          pts.push({ x: cx, y: cy });
+        }
+      }
+    };
+
+    if (Math.abs(aY) > 1e-9) {
+      addIfValid(0, rhs / aY);
+      addIfValid(boundX, (rhs - aX * boundX) / aY);
+    }
+    if (Math.abs(aX) > 1e-9) {
+      addIfValid(rhs / aX, 0);
+      addIfValid((rhs - aY * boundY) / aX, boundY);
+    }
+
+    pts.sort((a, b) => a.x - b.x || a.y - b.y);
+    return pts.slice(0, 2);
+  }
+
+  // Merender grafik garis kendala 2D + tabel titik pojok layak
+  function render2DLPChart(xIdx, yIdx) {
+    const products = lpData.products || [];
+    const optimalValues = lpData.optimalValues || [];
+    const subX = `X${toSub(xIdx + 1)}`;
+    const subY = `X${toSub(yIdx + 1)}`;
+
+    const fixedPairs = products
+      .map((p, idx) => (idx !== xIdx && idx !== yIdx
+        ? `X${toSub(idx + 1)} (${p.name}) = ${isIntegerMode ? Math.round(Number(optimalValues[idx]) || 0) : (optimalValues[idx] ?? 0)} unit`
+        : null))
+      .filter(Boolean);
+    const fixedShort = products
+      .map((_, idx) => (idx !== xIdx && idx !== yIdx
+        ? `X${toSub(idx + 1)} = ${isIntegerMode ? Math.round(Number(optimalValues[idx]) || 0) : (optimalValues[idx] ?? 0)}`
+        : null))
+      .filter(Boolean);
+
+    const sliceNoteEl = document.getElementById('sliceNote');
+    if (sliceNoteEl) {
+      sliceNoteEl.textContent = fixedPairs.length > 0
+        ? `Irisan bidang 2D — variabel lain dikunci pada nilai optimal: ${fixedPairs.join(', ')}`
+        : '';
+    }
+
+    const reduced = (lpData.constraints || []).map((c) => {
+      let fixedUsage = 0;
+      (c.coefficients || []).forEach((coef, idx) => {
+        if (idx !== xIdx && idx !== yIdx) {
+          fixedUsage += (Number(coef) || 0) * (Number(optimalValues[idx]) || 0);
+        }
+      });
+      const rawRhs = (Number(c.rhsLimit) || 0) - fixedUsage;
+      return {
+        resourceName: c.resourceName,
+        aX: Number((c.coefficients || [])[xIdx]) || 0,
+        aY: Number((c.coefficients || [])[yIdx]) || 0,
+        rhs: Math.abs(rawRhs) < 1e-7 ? 0 : rawRhs,
+        fixedUsage: Math.abs(fixedUsage) < 1e-7 ? 0 : fixedUsage
+      };
+    });
+
+    // Kontribusi fungsi tujuan dari variabel yang dikunci (untuk kasus >= 3 variabel)
+    let fixedZ = 0;
+    products.forEach((p, idx) => {
+      if (idx !== xIdx && idx !== yIdx) {
+        fixedZ += (Number(p.profit) || 0) * (Number(optimalValues[idx]) || 0);
+      }
+    });
+    const profitX = Number((products[xIdx] && products[xIdx].profit) || 0);
+    const profitY = Number((products[yIdx] && products[yIdx].profit) || 0);
+
+    // Kumpulkan kandidat titik pojok irisan 2D
+    const rawCandidates = [{ x: 0, y: 0, source: 'Titik asal (0, 0)', isIntersection: false }];
+    reduced.forEach((c) => {
+      if (Math.abs(c.aX) > 1e-9) {
+        rawCandidates.push({
+          x: c.rhs / c.aX,
+          y: 0,
+          source: `Kendala: ${c.resourceName} (potong sumbu ${subX})`,
+          isIntersection: false
+        });
+      }
+      if (Math.abs(c.aY) > 1e-9) {
+        rawCandidates.push({
+          x: 0,
+          y: c.rhs / c.aY,
+          source: `Kendala: ${c.resourceName} (potong sumbu ${subY})`,
+          isIntersection: false
+        });
+      }
+    });
+
+    for (let i = 0; i < reduced.length; i++) {
+      for (let j = i + 1; j < reduced.length; j++) {
+        const A = reduced[i];
+        const B = reduced[j];
+        const det = A.aX * B.aY - A.aY * B.aX;
+        if (Math.abs(det) > 1e-9) {
+          rawCandidates.push({
+            x: (A.rhs * B.aY - B.rhs * A.aY) / det,
+            y: (A.aX * B.rhs - B.aX * A.rhs) / det,
+            source: `Perpotongan kendala: ${A.resourceName} ∩ ${B.resourceName}`,
+            isIntersection: true
+          });
+        }
+      }
+    }
+
+    // Saring titik layak; bila mode INTEGER aktif, bulatkan ke tetangga bilangan bulat yang tetap layak
+    const feasibleCandidates = [];
+    rawCandidates.forEach((pt) => {
+      const cx = Math.abs(pt.x) < 1e-7 ? 0 : pt.x;
+      const cy = Math.abs(pt.y) < 1e-7 ? 0 : pt.y;
+      if (!isFeasible2D(cx, cy, reduced)) return;
+
+      if (isIntegerMode) {
+        const snapped = snapToFeasibleInteger2D(cx, cy, reduced, profitX, profitY, fixedZ);
+        if (!snapped) return;
+        const sourceText = snapped.rounded
+          ? `${pt.source} (dibulatkan layak dari ${snapped.origX}, ${snapped.origY})`
+          : pt.source;
+        feasibleCandidates.push({
+          x: snapped.x,
+          y: snapped.y,
+          source: sourceText,
+          isIntersection: Boolean(pt.isIntersection)
+        });
+      } else {
+        feasibleCandidates.push({
+          x: cx,
+          y: cy,
+          source: pt.source,
+          isIntersection: Boolean(pt.isIntersection)
+        });
+      }
+    });
+
+    // Deduplikasi titik berimpit; prioritaskan tanda titik potong jika berimpit dengan titik sumbu
+    const uniqueCandidates = [];
+    feasibleCandidates.forEach((pt) => {
+      const existing = uniqueCandidates.find(
+        (u) => Math.abs(u.x - pt.x) < 1e-5 && Math.abs(u.y - pt.y) < 1e-5
+      );
+      if (!existing) {
+        uniqueCandidates.push({ ...pt });
+      } else if (pt.isIntersection && !existing.isIntersection) {
+        existing.isIntersection = true;
+        existing.source = pt.source;
+      }
+    });
+
+    const optX = isIntegerMode ? Math.round(Number(optimalValues[xIdx]) || 0) : roundNum(optimalValues[xIdx] ?? 0, 4);
+    const optY = isIntegerMode ? Math.round(Number(optimalValues[yIdx]) || 0) : roundNum(optimalValues[yIdx] ?? 0, 4);
+
+    const buildItemsForPoint = (rx, ry) => {
+      const items = [];
+      products.forEach((p, idx) => {
+        if (idx === xIdx || idx === yIdx) {
+          items.push({
+            name: p.name,
+            sym: `X${toSub(idx + 1)}`,
+            qty: idx === xIdx ? rx : ry,
+            isFixed: false
+          });
+        } else {
+          const fixedQty = isIntegerMode
+            ? Math.round(Number(optimalValues[idx]) || 0)
+            : roundNum(optimalValues[idx] ?? 0, 4);
+          if (products.length <= 4 || fixedQty > 0) {
+            items.push({
+              name: p.name,
+              sym: `X${toSub(idx + 1)}`,
+              qty: fixedQty,
+              isFixed: true
+            });
+          }
+        }
+      });
+      return items;
+    };
+
+    const evaluatedRows = uniqueCandidates.map((pt) => {
+      const rx = isIntegerMode ? Math.round(pt.x) : roundNum(pt.x, 4);
+      const ry = isIntegerMode ? Math.round(pt.y) : roundNum(pt.y, 4);
+      const zValue = roundNum(profitX * rx + profitY * ry + fixedZ, 2);
+      const items = buildItemsForPoint(rx, ry);
+
+      return {
+        x: rx,
+        y: ry,
+        items,
+        isAllZero: items.every((item) => Math.abs(item.qty) < 1e-6),
+        isIntersection: pt.isIntersection,
+        source: pt.source,
+        coordText: `(${rx}, ${ry})`,
+        feasible: true,
+        zValue
+      };
+    });
+
+    const hasOptPoint = evaluatedRows.some(
+      (pt) => pt.feasible && Math.abs(pt.x - optX) < 1e-4 && Math.abs(pt.y - optY) < 1e-4
+    );
+    if (lpData.status === 'Optimal' && !hasOptPoint) {
+      const optItems = buildItemsForPoint(optX, optY);
+      evaluatedRows.push({
+        x: optX,
+        y: optY,
+        items: optItems,
+        isAllZero: optItems.every((item) => Math.abs(item.qty) < 1e-6),
+        isIntersection: false,
+        source: 'Solusi optimal Integer (Branch & Bound)',
+        coordText: `(${optX}, ${optY})`,
+        feasible: true,
+        zValue: roundNum(lpData.maxProfit, 2)
+      });
+    }
+
+    const tableRows = finalizeFeasibleRows(evaluatedRows);
+    const modeTag = isIntegerMode ? 'Output bulat layak (Integer Programming)' : '';
+    const sliceParts = [];
+    if (fixedShort.length > 0) sliceParts.push(`Irisan 2D — variabel lain dikunci: ${fixedShort.join(', ')}`);
+    if (modeTag) sliceParts.push(modeTag);
+    renderCornerPointsTable(`Koordinat (${subX}, ${subY})`, sliceParts.join(' • '), tableRows);
+
+    // Siapkan data grafik Chart.js
+    const feasiblePoints = tableRows.map((p) => ({ x: p.x, y: p.y }));
+
+    let boundX = Math.max(...feasiblePoints.map((p) => p.x), optX, 10) * 1.35;
+    let boundY = Math.max(...feasiblePoints.map((p) => p.y), optY, 10) * 1.35;
+    reduced.forEach((c) => {
+      if (c.aX > 1e-9 && c.rhs > 0) boundX = Math.max(boundX, (c.rhs / c.aX) * 1.05);
+      if (c.aY > 1e-9 && c.rhs > 0) boundY = Math.max(boundY, (c.rhs / c.aY) * 1.05);
+    });
+
+    const datasets = [];
+    reduced.forEach((c, index) => {
+      if (Math.abs(c.aX) <= 1e-9 && Math.abs(c.aY) <= 1e-9) return;
+      const coords = computeLineSegment(c.aX, c.aY, c.rhs, boundX, boundY);
+      if (coords.length === 0) return;
+      const suffix = c.fixedUsage !== 0 ? ' [sisa]' : '';
+      datasets.push({
+        type: 'line',
+        label: `${c.resourceName} (${c.aX}${subX} + ${c.aY}${subY} ≤ ${roundNum(c.rhs)}${suffix})`,
+        data: coords,
+        borderColor: palette[index % palette.length],
+        backgroundColor: palette[index % palette.length],
+        borderWidth: 2,
+        fill: false,
+        tension: 0,
+        pointRadius: 3
+      });
+    });
+
+    if (feasiblePoints.length > 0) {
+      datasets.push({
+        type: 'scatter',
+        label: isIntegerMode ? 'Titik Pojok Layak (Bulat)' : 'Titik Pojok Layak (Feasible)',
+        data: feasiblePoints,
+        backgroundColor: '#198754',
+        pointRadius: 6
+      });
+    }
+
+    if (lpData.status === 'Optimal') {
+      datasets.push({
+        type: 'scatter',
+        label: `Paling Untung (${products[xIdx].name}: ${optX}, ${products[yIdx].name}: ${optY})`,
+        data: [{ x: optX, y: optY }],
+        backgroundColor: '#dc3545',
+        borderColor: '#ffffff',
+        borderWidth: 2,
+        pointStyle: 'rectRot',
+        pointRadius: 10
+      });
+    }
+
+    if (activeChart) activeChart.destroy();
+    activeChart = new Chart(ctx, {
+      data: { datasets },
+      options: {
+        responsive: true,
+        scales: {
+          x: {
+            type: 'linear',
+            min: 0,
+            title: { display: true, text: `${products[xIdx].name} (${subX})` }
+          },
+          y: {
+            type: 'linear',
+            min: 0,
+            title: { display: true, text: `${products[yIdx].name} (${subY})` }
+          }
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              label: (item) => {
+                const nameX = products[xIdx].name;
+                const nameY = products[yIdx].name;
+                if (item.dataset.type === 'scatter') {
+                  return `${nameX}: ${item.parsed.x} unit, ${nameY}: ${item.parsed.y} unit`;
+                }
+                return `${item.dataset.label} (${nameX}: ${item.parsed.x}, ${nameY}: ${item.parsed.y})`;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // Kasus khusus 1 variabel
+  function render1DCornerPointsTable() {
+    const products = lpData.products || [];
+    const optimalValues = lpData.optimalValues || [];
+    const constraints = lpData.constraints || [];
+    const prod0Name = (products[0] && products[0].name) || 'Produk 1';
+    const profit0 = Number((products[0] && products[0].profit) || 0);
+    const opt0 = isIntegerMode ? Math.round(Number(optimalValues[0]) || 0) : roundNum(optimalValues[0] ?? 0, 4);
+
+    const rawCandidates = [{ x: 0, source: 'Titik asal (0)', isIntersection: false }];
+    constraints.forEach((c) => {
+      const a0 = Number((c.coefficients || [])[0]) || 0;
+      if (Math.abs(a0) > 1e-9) {
+        rawCandidates.push({
+          x: (Number(c.rhsLimit) || 0) / a0,
+          source: `Kendala: ${c.resourceName}`,
+          isIntersection: false
+        });
+      }
+    });
+
+    const feasible = [];
+    rawCandidates.forEach((pt) => {
+      const cx = Math.abs(pt.x) < 1e-7 ? 0 : pt.x;
+      if (!isFeasible1D(cx, constraints)) return;
+
+      if (isIntegerMode) {
+        const snapped = snapToFeasibleInteger1D(cx, constraints, profit0);
+        if (!snapped) return;
+        const sourceText = snapped.rounded
+          ? `${pt.source} (dibulatkan layak dari ${snapped.origX})`
+          : pt.source;
+        feasible.push({ x: snapped.x, source: sourceText, isIntersection: false });
+      } else {
+        feasible.push({ x: cx, source: pt.source, isIntersection: false });
+      }
+    });
+
+    const unique = [];
+    feasible.forEach((pt) => {
+      if (!unique.some((u) => Math.abs(u.x - pt.x) < 1e-5)) {
+        unique.push({ ...pt });
+      }
+    });
+
+    const rawRows = unique.map((pt) => {
+      const rx = isIntegerMode ? Math.round(pt.x) : roundNum(pt.x, 4);
+      const items = [{ name: prod0Name, sym: 'X₁', qty: rx, isFixed: false }];
+      return {
+        x: rx,
+        items,
+        isAllZero: Math.abs(rx) < 1e-6,
+        isIntersection: false,
+        source: pt.source,
+        coordText: `(${rx})`,
+        feasible: true,
+        zValue: roundNum(profit0 * rx, 2)
+      };
+    });
+
+    const hasOptPoint = rawRows.some((pt) => pt.feasible && Math.abs(pt.x - opt0) < 1e-4);
+    if (lpData.status === 'Optimal' && !hasOptPoint) {
+      rawRows.push({
+        x: opt0,
+        items: [{ name: prod0Name, sym: 'X₁', qty: opt0, isFixed: false }],
+        isAllZero: Math.abs(opt0) < 1e-6,
+        isIntersection: false,
+        source: 'Solusi optimal Integer (Branch & Bound)',
+        coordText: `(${opt0})`,
+        feasible: true,
+        zValue: roundNum(lpData.maxProfit, 2)
+      });
+    }
+
+    renderCornerPointsTable(
+      'Koordinat (X₁)',
+      isIntegerMode ? 'Output bulat layak (Integer Programming)' : '',
+      finalizeFeasibleRows(rawRows)
+    );
+  }
+
+  const totalVars = (lpData.products || []).length;
+
+  if (totalVars >= 2) {
+    const activeIndices = (lpData.optimalValues || [])
+      .map((val, idx) => ({ val: Number(val) || 0, idx }))
+      .filter((item) => item.val > 1e-6)
+      .map((item) => item.idx);
+
+    let pair = [];
+    if (activeIndices.length >= 2) {
+      pair = [activeIndices[0], activeIndices[1]].sort((a, b) => a - b);
+    } else if (activeIndices.length === 1) {
+      const only = activeIndices[0];
+      const other = only === 0 ? 1 : 0;
+      pair = [only, other].sort((a, b) => a - b);
+    } else {
+      pair = [0, 1];
+    }
+
+    const defaultX = pair[0];
+    const defaultY = pair[1];
+
+    const axisXSelect = document.getElementById('axisXSelect');
+    const axisYSelect = document.getElementById('axisYSelect');
+
+    if (axisXSelect && axisYSelect) {
+      axisXSelect.value = String(defaultX);
+      axisYSelect.value = String(defaultY);
+      let prevX = defaultX;
+      let prevY = defaultY;
+
+      axisXSelect.addEventListener('change', () => {
+        const nextX = Number(axisXSelect.value);
+        let nextY = Number(axisYSelect.value);
+        if (nextX === nextY) {
+          nextY = prevX;
+          axisYSelect.value = String(nextY);
+        }
+        prevX = nextX;
+        prevY = nextY;
+        render2DLPChart(nextX, nextY);
+      });
+
+      axisYSelect.addEventListener('change', () => {
+        let nextX = Number(axisXSelect.value);
+        const nextY = Number(axisYSelect.value);
+        if (nextY === nextX) {
+          nextX = prevY;
+          axisXSelect.value = String(nextX);
+        }
+        prevX = nextX;
+        prevY = nextY;
+        render2DLPChart(nextX, nextY);
+      });
+    }
+
+    render2DLPChart(defaultX, defaultY);
+  } else {
+    render1DCornerPointsTable();
+    const profits = chartPayload.profits || [];
+    activeChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: chartPayload.labels || [],
+        datasets: [{
+          label: 'Produksi Optimal (unit)',
+          data: chartPayload.quantities || [],
+          backgroundColor: (chartPayload.labels || []).map((_, i) => palette[i % palette.length]),
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: { beginAtZero: true, title: { display: true, text: 'Jumlah Unit' } }
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              afterLabel: (item) => {
+                const pVal = Number(profits[item.dataIndex] || 0).toLocaleString('id-ID');
+                return `Kontribusi Profit: Rp ${pVal}`;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+</script>
